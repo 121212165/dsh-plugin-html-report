@@ -13,17 +13,17 @@ export interface Config {
     outDir?: string;
     title: string;
 }
-export declare const Config: Schema<Schemastery.ObjectS<{
-    enabled: Schema<boolean, boolean>;
-    dataDir: Schema<string, string>;
-    outDir: Schema<string, string>;
-    title: Schema<string, string>;
-}>, Schemastery.ObjectT<{
-    enabled: Schema<boolean, boolean>;
-    dataDir: Schema<string, string>;
-    outDir: Schema<string, string>;
-    title: Schema<string, string>;
-}>>;
+export declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
+    enabled: Schema<boolean, boolean, "defined">;
+    dataDir: Schema<string, string, "plain">;
+    outDir: Schema<string, string, "plain">;
+    title: Schema<string, string, "defined">;
+}>>, Schemastery.ObjectT<NoInfer<{
+    enabled: Schema<boolean, boolean, "defined">;
+    dataDir: Schema<string, string, "plain">;
+    outDir: Schema<string, string, "plain">;
+    title: Schema<string, string, "defined">;
+}>>, "plain">;
 export declare function expandHome(path: string): string;
 export declare function apply(ctx: Context, config: Config): void;
 //# sourceMappingURL=plugin.d.ts.map
