@@ -39,6 +39,16 @@ test('tool lines render as compact chips, not full turns', () => {
   assert.ok(!html.includes('class="turn tool"'));
 });
 
+test('system transcript lines retain their role in the report and summary', () => {
+  const system = line({ kind: 'system', text: 'Use the configured policy.' });
+  const html = renderHtml([system], { sessionId: 's' });
+  assert.ok(html.includes('class="turn system"'));
+  assert.ok(html.includes('ℹ️ 系统'));
+  assert.ok(!html.includes('🤖 助手'));
+  assert.ok(html.includes('系统 1'));
+  assert.equal(reportStats([system]).systems, 1);
+});
+
 test('dark mode: the page carries its own two-theme tokens and follows the OS scheme', () => {
   const html = renderHtml([line({ text: 'hi' })], { sessionId: 'session-abc' });
   // the standalone page cannot see dsh's --dsw-alias tokens — it ships its own
