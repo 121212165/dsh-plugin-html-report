@@ -11,6 +11,7 @@ export declare function reportStats(lines: TranscriptLine[]): {
     users: number;
     assistants: number;
     tools: number;
+    systems: number;
     chars: number;
 };
 export declare function renderHtml(lines: TranscriptLine[], meta: ReportMeta): string;
