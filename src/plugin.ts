@@ -38,14 +38,24 @@ export function expandHome(path: string): string {
   return path.startsWith('~') ? join(homedir(), path.slice(1)) : path;
 }
 
-function readAllLines(dataDir: string): TranscriptLine[] {
+function readAllLines(dataDir: string): { records: TranscriptLine[]; skipped: number } {
   const records: TranscriptLine[] = [];
-  if (!existsSync(dataDir)) return records;
+  let skipped = 0;
+  if (!existsSync(dataDir)) return { records, skipped };
   for (const name of readdirSync(dataDir)) {
     if (!/^transcript-(\d{4})-(\d{2})\.jsonl$/.test(name)) continue;
-    records.push(...parseJsonl(readFileSync(join(dataDir, name), 'utf8')).records);
+    const parsed = parseJsonl(readFileSync(join(dataDir, name), 'utf8'));
+    records.push(...parsed.records);
+    skipped += parsed.skipped;
   }
-  return records;
+  return { records, skipped };
+}
+
+/** Never truncate the session id to 12 chars — distinct sessions sharing a
+ * prefix used to overwrite each other's report file. */
+export function reportFileName(sessionId: string): string {
+  const base = sessionId.replace(/^session-/, '').replace(/[^A-Za-z0-9._-]+/g, '_');
+  return `${base || 'session'}.html`;
 }
 
 export function apply(ctx: Context, config: Config): void {
@@ -59,7 +69,7 @@ export function apply(ctx: Context, config: Config): void {
    * bounded by it: no path parameters — dataDir is read-only and outDir is the
    * owner's config, never caller-chosen. */
   const renderReports = (argument: string): { kind: 'success' | 'error'; text: string } => {
-    const records = readAllLines(dataDir);
+    const { records, skipped } = readAllLines(dataDir);
     if (!records.length) return { kind: 'error', text: `还没有归档转录（${dataDir}）。` };
     const targets = new Set(pickSessions(records, argument));
     if (!targets.size) return { kind: 'error', text: `没有匹配 ${argument || '(最新)'} 的会话。` };
@@ -70,16 +80,30 @@ export function apply(ctx: Context, config: Config): void {
       if (group) group.push(record);
       else groups.set(record.sessionId, [record]);
     }
-    mkdirSync(outDir, { recursive: true });
     const written: string[] = [];
-    for (const sessionId of targets) {
-      const lines = groups.get(sessionId)!;
-      const stats = reportStats(lines);
-      const file = join(outDir, `${sessionId.replace(/^session-/, '').slice(0, 12)}.html`);
-      writeFileAtomic(file, renderHtml(lines, { sessionId, title: config.title }));
-      written.push(`${file}（${stats.entries} 条 / ${stats.chars.toLocaleString()} 字符）`);
+    try {
+      mkdirSync(outDir, { recursive: true });
+      for (const sessionId of targets) {
+        const lines = groups.get(sessionId)!;
+        const stats = reportStats(lines);
+        const file = join(outDir, reportFileName(sessionId));
+        writeFileAtomic(file, renderHtml(lines, { sessionId, title: config.title }));
+        written.push(`${file}（${stats.entries} 条 / ${stats.chars.toLocaleString()} 字符）`);
+      }
+    } catch (error) {
+      // A blocked/unwritable outDir must surface as a normal command/tool error,
+      // never as an uncaught exception escaping into the host loop.
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      const reason = code === 'EEXIST' || code === 'ENOTDIR'
+        ? '目标路径被同名文件占用，无法创建目录'
+        : code === 'EACCES' || code === 'EPERM'
+          ? '没有写入权限'
+          : error instanceof Error ? error.message : String(error);
+      const partial = written.length ? `已渲染 ${written.length} 份，` : '';
+      return { kind: 'error', text: `${partial}无法写入报告目录（${outDir}）：${reason}。` };
     }
-    return { kind: 'success', text: `已渲染 ${written.length} 份报告：\n${written.join('\n')}` };
+    const skippedNote = skipped > 0 ? `（另跳过 ${skipped} 行无法解析的转录）` : '';
+    return { kind: 'success', text: `已渲染 ${written.length} 份报告${skippedNote}：\n${written.join('\n')}` };
   };
 
   ctx.commands.register({
@@ -93,7 +117,7 @@ export function apply(ctx: Context, config: Config): void {
     defineTool({
       name: 'report_create',
       description:
-        '把归档会话转录渲染成自包含 HTML 报告（落 ~/.dsh/html-reports/）。用户要"生成会话报告/汇编这份对话"时用它。缺省渲染最新会话，或指定 sessionId（reports 目录里看到的完整 id，全渲染用 all）。',
+        '把归档会话转录渲染成自包含 HTML 报告（默认落 ~/.dsh/html-reports/，可用 outDir 配置）。用户要"生成会话报告/汇编这份对话"时用它。缺省渲染最新会话，或指定 sessionId（reports 目录里看到的完整 id，全渲染用 all）。',
       parameters: {
         sessionId: { type: 'string', description: '目标 sessionId；缺省最新，all=全部' },
       },

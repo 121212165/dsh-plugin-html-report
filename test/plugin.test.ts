@@ -30,6 +30,7 @@ interface Mounted {
   tool(name: string): CapturedTool;
   dataDir: string;
   outDir: string;
+  dir: string;
 }
 
 async function mounted(config: Record<string, unknown> = {}): Promise<Mounted> {
@@ -66,7 +67,7 @@ async function mounted(config: Record<string, unknown> = {}): Promise<Mounted> {
     assert.ok(found, `tool ${name} never registered`);
     return found!;
   };
-  return { command, tool, dataDir, outDir };
+  return { command, tool, dataDir, outDir, dir };
 }
 
 test('agents get report_create next to the /report command; both share the renderer', async () => {
@@ -74,7 +75,7 @@ test('agents get report_create next to the /report command; both share the rende
   assert.ok(h.command('report'), 'command face still registered');
   const created = await h.tool('report_create').execute({ sessionId: 'session-reportprobe-aaa' });
   assert.ok(created.includes('已渲染 1 份报告'), created);
-  const file = join(h.outDir, 'reportprobe-.html');
+  const file = join(h.outDir, 'reportprobe-aaa.html');
   assert.ok(existsSync(file));
   const html = readFileSync(file, 'utf8');
   assert.ok(html.includes('probe-green answer'), 'session content present');
@@ -120,4 +121,56 @@ test('an empty transcript dir errors loudly from the tool face', async () => {
   };
   const out = await tool('report_create').execute({});
   assert.ok(out.includes('还没有归档转录'), out);
+});
+
+test('sessions sharing the first 12 characters render to distinct files without overwriting each other', async () => {
+  const h = await mounted();
+  const sidecar = join(h.dataDir, 'transcript-2026-10.jsonl');
+  const longA = 'hrcol1-20261220024610-51l4';
+  const longB = 'hrcol1-20261220024701-iyrx';
+  const extra = [
+    { v: 1, sessionId: longA, at: '2026-10-18T10:00:00.000Z', kind: 'user', text: 'older-session-marker' },
+    { v: 1, sessionId: longB, at: '2026-10-18T10:01:00.000Z', kind: 'user', text: 'newer-session-marker' },
+  ].map((line) => JSON.stringify(line)).join('\n');
+  writeFileSync(sidecar, readFileSync(sidecar, 'utf8') + extra + '\n', 'utf8');
+
+  const result = h.command('report').handler({ rawInput: 'all' });
+  assert.equal(result.kind, 'success', result.text);
+  assert.ok(result.text.includes('已渲染 4 份报告'), result.text);
+  const fileA = join(h.outDir, `${longA}.html`);
+  const fileB = join(h.outDir, `${longB}.html`);
+  assert.ok(existsSync(fileA), `distinct file A missing: ${result.text}`);
+  assert.ok(existsSync(fileB), `distinct file B missing: ${result.text}`);
+  assert.ok(readFileSync(fileA, 'utf8').includes('older-session-marker'), 'A kept its own content');
+  assert.ok(readFileSync(fileB, 'utf8').includes('newer-session-marker'), 'B kept its own content');
+});
+
+test('malformed transcript lines are reported as skipped instead of silently disappearing', async () => {
+  const h = await mounted();
+  const sidecar = join(h.dataDir, 'transcript-2026-10.jsonl');
+  const malformed = [
+    'not-json-at-all',
+    JSON.stringify({ v: 2, sessionId: 'session-x', at: '2026-10-17T10:00:00.000Z', kind: 'user', text: 'future' }),
+    JSON.stringify({ v: 1, sessionId: 'session-x', at: '2026-10-17T10:00:00.000Z', kind: 'weird', text: 'bad kind' }),
+  ].join('\n');
+  writeFileSync(sidecar, readFileSync(sidecar, 'utf8') + malformed + '\n', 'utf8');
+
+  const result = await h.tool('report_create').execute({ sessionId: 'reportprobe' });
+  assert.ok(result.includes('已渲染 1 份报告'), result);
+  assert.ok(result.includes('另跳过 3 行无法解析的转录'), result);
+});
+
+test('a blocked outDir returns a normal error from /report and report_create instead of throwing', async () => {
+  const h = await mounted();
+  const blocker = join(h.dir, 'out-blocked');
+  writeFileSync(blocker, 'not a directory', 'utf8');
+  const blocked = await mounted({ outDir: blocker });
+
+  const commandResult = blocked.command('report').handler({ rawInput: 'reportprobe' });
+  assert.equal(commandResult.kind, 'error', commandResult.text);
+  assert.ok(commandResult.text.includes('无法写入报告目录'), commandResult.text);
+  assert.ok(commandResult.text.includes('目标路径被同名文件占用'), commandResult.text);
+
+  const toolResult = await blocked.tool('report_create').execute({ sessionId: 'reportprobe' });
+  assert.ok(toolResult.includes('无法写入报告目录'), toolResult);
 });

@@ -24,6 +24,15 @@ test('prefix matches with or without the session- prefix', () => {
   assert.deepEqual(pickSessions(records, 'zzz'), []);
 });
 
+test('user input with a session- prefix matches stored ids that do not carry that prefix', () => {
+  const unprefixed = [
+    rec('reportprobe-aaa', '2026-10-17T10:00:00.000Z'),
+    rec('other-bbb', '2026-10-17T10:01:00.000Z'),
+  ];
+  assert.deepEqual(pickSessions(unprefixed, 'session-reportprobe'), ['reportprobe-aaa']);
+  assert.deepEqual(pickSessions(unprefixed, 'reportprobe'), ['reportprobe-aaa']);
+});
+
 test('a session keeps its latest timestamp across interleaved records', () => {
   const interleaved = [rec('old', '2026-01-01T00:00:00.000Z'), rec('new', '2026-06-01T00:00:00.000Z'), rec('old', '2026-12-01T00:00:00.000Z')];
   assert.deepEqual(pickSessions(interleaved, ''), ['old']);
