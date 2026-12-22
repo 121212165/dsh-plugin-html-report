@@ -3,7 +3,7 @@
 > 🧩 **dsh 插件家族**（22 件）：总目录 **[dsh-plugin-family](https://github.com/121212165/dsh-plugin-family)** ｜ 明星插件：**[ide-hub](https://github.com/121212165/dsh-plugin-ide-hub)** 跨 IDE 统一管理 · **[task-forge](https://github.com/121212165/dsh-plugin-task-forge)** 跨窗口无损交接 · **[quota](https://github.com/121212165/dsh-plugin-quota)** 实时用量仪表
 
 
-**EN** · Renders a session into one self-contained HTML file you can open, archive or forward: escaped content, per-turn stats, compressed tool lines (`/report latest` · `/report <prefix>` · `/report all`). · pure functions under test (injection escaping, self-containment / external-link check, session selection) · ran `/report` against real `~/.dsh/transcripts` sidecars and inspected the output · untested: single messages above 100 KB in a browser.
+**EN** · Renders a session into one self-contained HTML file you can open, archive or forward: escaped content, per-turn stats, compressed tool lines (`/report` newest · `/report <prefix>` · `/report all`). · pure functions under test (injection escaping, self-containment / external-link check, session selection) · ran `/report` against real `~/.dsh/transcripts` sidecars and inspected the output · untested: single messages above 100 KB in a browser.
 
 DeepSeek Harness (dsh) 插件：**把会话转录渲染成自包含 HTML 报告**。读 [transcript](https://github.com/121212165/dsh-plugin-transcript) 的 JSONL 边车，产出单文件、内联样式、零外链的 HTML——发给任何人都能直接双击打开。
 
@@ -21,10 +21,10 @@ DeepSeek Harness (dsh) 插件：**把会话转录渲染成自包含 HTML 报告*
 
 ```text
 已渲染 1 份报告：
-C:\Users\<你>\.dsh\html-reports\4bc1bd00-916.html（15 条 / 12,645 字符）
+C:\Users\<你>\.dsh\html-reports\4bc1bd00-9160-4c5b-a1e2-1234567890ab.html（15 条 / 12,645 字符）
 ```
 
-文件名取 sessionId 去掉 `session-` 前缀后截 12 字符（这个截断规则是系列里踩过的坑：早期用 `slice(0,8)` 导致同前缀会话互相覆盖）。
+文件名取 sessionId 去掉 `session-` 前缀后的完整安全 ID（非法字符替换为 `_`，不截断），同前缀会话不再互相覆盖（Round 3 修复）。
 
 ## 产物形态
 
@@ -43,7 +43,7 @@ C:\Users\<你>\.dsh\html-reports\4bc1bd00-916.html（15 条 / 12,645 字符）
 | `outDir` | `~/.dsh/html-reports` | 输出目录，不存在会自动创建 |
 | `title` | `Session Report` | 页面标题；留空则回退为 `Session <id 前 8 位>` |
 
-只读取 `transcript-YYYY-MM.jsonl` 命名的文件；损坏行跳过并计数，**永不改写源文件**。没有转录数据时明确报错并提示先装 transcript，不会输出空页面糊人。
+只读取 `transcript-YYYY-MM.jsonl` 命名的文件；损坏行跳过并计数，**永不改写源文件**。没有转录数据时明确报错并提示先装 transcript，不会输出空页面糊人。若 `outDir` 被同名文件占用或不可写，`/report` 与 `report_create` 返回普通错误文本（不抛未捕获异常）。
 
 ## 安装
 
@@ -64,7 +64,7 @@ dsh plugin --profile web add github:121212165/dsh-plugin-html-report
 自检挂载：`dsh --profile web --dump-config | grep dsh-plugin-html-report`，应看到该条目。
 ## 验证状态
 
-- 纯函数（转义防注入、统计计数、自包含性与外链检查、工具行压缩、会话选择：缺省最新 / all 倒序 / 前缀匹配含 `session-` 变体 / 交错记录取最后时间）8 个 `node --test` 全绿。
+- 纯函数与 wire 级 `node --test` 18 个全绿（转义防注入、统计计数、工具行压缩、会话选择：缺省最新 / all 倒序 / 前缀匹配含 `session-` 变体 / 交错记录取最后时间 / 跳过坏行计数 / 同名 session 不覆盖 / 坏输出目录返回普通错误）。
 - 本机 live：对真实 `~/.dsh/transcripts` 边车执行 `/report`，产出 HTML 结构与统计逐项目视通过。
 - 未验证：超大单条消息（>100KB 文本）在浏览器里的渲染表现；长文本仅工具行做截断，用户/助手全文照排。
 

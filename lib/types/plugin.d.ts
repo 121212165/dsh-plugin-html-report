@@ -25,5 +25,8 @@ export declare const Config: Schema<Schemastery.ObjectS<NoInfer<{
     title: Schema<string, string, "defined">;
 }>>, "plain">;
 export declare function expandHome(path: string): string;
+/** Never truncate the session id to 12 chars — distinct sessions sharing a
+ * prefix used to overwrite each other's report file. */
+export declare function reportFileName(sessionId: string): string;
 export declare function apply(ctx: Context, config: Config): void;
 //# sourceMappingURL=plugin.d.ts.map
